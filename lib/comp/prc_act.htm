@@ -568,8 +568,12 @@ Seed7 Program listing</title>
     <span class="keywd">var</span> <span class="type">integer</span>: start_value <span class="keywd">is</span> 0;
     <span class="keywd">var</span> <span class="type">boolean</span>: constant_end_value <span class="keywd">is</span> FALSE;
     <span class="keywd">var</span> <span class="type">integer</span>: end_value <span class="keywd">is</span> 0;
+    <span class="keywd">var</span> <span class="type">boolean</span>: constant_step_value <span class="keywd">is</span> FALSE;
+    <span class="keywd">var</span> <span class="type">integer</span>: step_value <span class="keywd">is</span> 0;
     <span class="keywd">var</span> <span class="type">boolean</span>: raises_exception <span class="keywd">is</span> FALSE;
     <span class="keywd">var</span> <span class="type">intRange</span>: variableRange <span class="keywd">is</span> intRange.value;
+    <span class="keywd">var</span> <span class="type">intRange</span>: endRange <span class="keywd">is</span> intRange.value;
+    <span class="keywd">var</span> <span class="type">intRange</span>: stepRange <span class="keywd">is</span> intRange.value;
     <span class="keywd">var</span> <span class="type">expr_type</span>: statement <span class="keywd">is</span> expr_type.value;
   <span class="keywd">begin</span>
     <span class="keywd">if</span> getConstant(startExpr, INTOBJECT, evaluatedParam) <span class="keywd">then</span>
@@ -588,38 +592,113 @@ Seed7 Program listing</title>
     <span class="keywd">end</span> <span class="keywd">if</span>;
     <span class="keywd">if</span> incrStep &lt;> NIL <span class="keywd">then</span>
       <span class="keywd">if</span> getConstant(incrStep, INTOBJECT, evaluatedParam) <span class="keywd">then</span>
-        step_name := integerLiteral(getValue(evaluatedParam, integer));
+        constant_step_value := TRUE;
+        step_value := getValue(evaluatedParam, integer);
+        step_name := integerLiteral(step_value);
+        <span class="keywd">if</span> step_value &lt;= 0 <span class="keywd">then</span>
+          warning(FOR_LOOP_WITH_ZERO_OR_NEGATIVE_STEP, step_value, c_expr);
+        <span class="keywd">end</span> <span class="keywd">if</span>;
       <span class="keywd">else</span>
         step_name := defineTempConstant(<span class="stri">"intType"</span>, <span class="stri">"step_"</span>, incrStep, statement);
       <span class="keywd">end</span> <span class="keywd">if</span>;
+    <span class="keywd">else</span>
+      constant_step_value := TRUE;
+      step_value := 1;
     <span class="keywd">end</span> <span class="keywd">if</span>;
-    <span class="keywd">if</span> config.for_loop_variable_check <span class="op">and</span> incrStep = NIL <span class="keywd">then</span>
+    <span class="keywd">if</span> incrStep = NIL <span class="op">or</span>
+        (constant_step_value <span class="op">and</span> step_value > 0) <span class="keywd">then</span>
       <span class="keywd">if</span> constant_end_value <span class="keywd">then</span>
         <span class="keywd">if</span> for_to <span class="keywd">then</span>
-          <span class="keywd">if</span> end_value = integer.last <span class="keywd">then</span>
-            warning(DOES_RAISE, <span class="stri">"RANGE_ERROR"</span>, c_expr);
+          <span class="keywd">if</span> end_value >= integer.last - (step_value - 1) <span class="keywd">then</span>
+            warning(INFINITE_FOR_LOOP, end_value, step_value, c_expr);
             statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
             raises_exception := TRUE;
           <span class="keywd">end</span> <span class="keywd">if</span>;
         <span class="keywd">else</span>
-          <span class="keywd">if</span> end_value = integer.first <span class="keywd">then</span>
-            warning(DOES_RAISE, <span class="stri">"RANGE_ERROR"</span>, c_expr);
+          <span class="keywd">if</span> end_value &lt;= integer.first + (step_value - 1) <span class="keywd">then</span>
+            warning(INFINITE_FOR_LOOP, end_value, step_value, c_expr);
             statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
             raises_exception := TRUE;
           <span class="keywd">end</span> <span class="keywd">if</span>;
         <span class="keywd">end</span> <span class="keywd">if</span>;
-      <span class="keywd">else</span>
-        incr(count.rangeChecks);
-        statement.expr &amp;:= <span class="stri">"if (rngChk("</span>;
-        statement.expr &amp;:= end_name;
-        statement.expr &amp;:= <span class="stri">"=="</span>;
+      <span class="keywd">end</span> <span class="keywd">if</span>;
+      <span class="keywd">if</span> config.for_loop_variable_check <span class="op">and</span> <span class="op">not</span> raises_exception <span class="keywd">then</span>
+        endRange := getIntRange(endExpr);
         <span class="keywd">if</span> for_to <span class="keywd">then</span>
-          statement.expr &amp;:= integerLiteral(integer.last);
+          <span class="keywd">if</span> endRange.maxValue >= integer.last - (step_value - 1) <span class="keywd">then</span>
+            incr(count.rangeChecks);
+            statement.expr &amp;:= <span class="stri">"if (rngChk("</span>;
+            statement.expr &amp;:= end_name;
+            <span class="keywd">if</span> step_value = 1 <span class="keywd">then</span>
+              statement.expr &amp;:= <span class="stri">"=="</span>;
+            <span class="keywd">end</span> <span class="keywd">if</span>;
+            <span class="keywd">if</span> step_value > 1 <span class="keywd">then</span>
+              statement.expr &amp;:= <span class="stri">">="</span>;
+            <span class="keywd">end</span> <span class="keywd">if</span>;
+            statement.expr &amp;:= integerLiteral(integer.last - (step_value - 1));
+            statement.expr &amp;:= <span class="stri">"))"</span>;
+            statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
+          <span class="keywd">else</span>
+            incr(count.noRangeChecks);
+          <span class="keywd">end</span> <span class="keywd">if</span>;
         <span class="keywd">else</span>
-          statement.expr &amp;:= integerLiteral(integer.first);
+          <span class="keywd">if</span> endRange.minValue &lt;= integer.first + (step_value - 1) <span class="keywd">then</span>
+            incr(count.rangeChecks);
+            statement.expr &amp;:= <span class="stri">"if (rngChk("</span>;
+            statement.expr &amp;:= end_name;
+            <span class="keywd">if</span> step_value = 1 <span class="keywd">then</span>
+              statement.expr &amp;:= <span class="stri">"=="</span>;
+            <span class="keywd">end</span> <span class="keywd">if</span>;
+            <span class="keywd">if</span> step_value > 1 <span class="keywd">then</span>
+              statement.expr &amp;:= <span class="stri">"&lt;="</span>;
+            <span class="keywd">end</span> <span class="keywd">if</span>;
+            statement.expr &amp;:= integerLiteral(integer.first + (step_value - 1));
+            statement.expr &amp;:= <span class="stri">"))"</span>;
+            statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
+          <span class="keywd">else</span>
+            incr(count.noRangeChecks);
+          <span class="keywd">end</span> <span class="keywd">if</span>;
         <span class="keywd">end</span> <span class="keywd">if</span>;
-        statement.expr &amp;:= <span class="stri">"))"</span>;
-        statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
+      <span class="keywd">end</span> <span class="keywd">if</span>;
+    <span class="keywd">else</span>
+      <span class="keywd">if</span> config.for_loop_variable_check <span class="keywd">then</span>
+        endRange := getIntRange(endExpr);
+        stepRange := getIntRange(incrStep);
+        <span class="keywd">if</span> for_to <span class="keywd">then</span>
+          <span class="keywd">if</span> stepRange.maxValue > 0 <span class="op">and</span>
+              endRange.maxValue >= integer.last - pred(stepRange.maxValue) <span class="keywd">then</span>
+            incr(count.rangeChecks);
+            statement.expr &amp;:= <span class="stri">"if (rngChk("</span>;
+            statement.expr &amp;:= step_name;
+            statement.expr &amp;:= <span class="stri">">0 &amp;&amp; "</span>;
+            statement.expr &amp;:= end_name;
+            statement.expr &amp;:= <span class="stri">">="</span>;
+            statement.expr &amp;:= integerLiteral(integer.last);
+            statement.expr &amp;:= <span class="stri">"-("</span>;
+            statement.expr &amp;:= step_name;
+            statement.expr &amp;:= <span class="stri">"-1)))"</span>;
+            statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
+          <span class="keywd">else</span>
+            incr(count.noRangeChecks);
+          <span class="keywd">end</span> <span class="keywd">if</span>;
+        <span class="keywd">else</span>
+          <span class="keywd">if</span> stepRange.maxValue > 0 <span class="op">and</span>
+              endRange.minValue &lt;= integer.first + pred(stepRange.maxValue) <span class="keywd">then</span>
+            incr(count.rangeChecks);
+            statement.expr &amp;:= <span class="stri">"if (rngChk("</span>;
+            statement.expr &amp;:= step_name;
+            statement.expr &amp;:= <span class="stri">">0 &amp;&amp; "</span>;
+            statement.expr &amp;:= end_name;
+            statement.expr &amp;:= <span class="stri">"&lt;="</span>;
+            statement.expr &amp;:= integerLiteral(integer.first);
+            statement.expr &amp;:= <span class="stri">"+("</span>;
+            statement.expr &amp;:= step_name;
+            statement.expr &amp;:= <span class="stri">"-1)))"</span>;
+            statement.expr &amp;:= raiseError(<span class="stri">"RANGE_ERROR"</span>);
+          <span class="keywd">else</span>
+            incr(count.noRangeChecks);
+          <span class="keywd">end</span> <span class="keywd">if</span>;
+        <span class="keywd">end</span> <span class="keywd">if</span>;
       <span class="keywd">end</span> <span class="keywd">if</span>;
     <span class="keywd">end</span> <span class="keywd">if</span>;
     <span class="keywd">if</span> <span class="op">not</span> raises_exception <span class="keywd">then</span>
@@ -638,7 +717,8 @@ Seed7 Program listing</title>
       statement.expr &amp;:= <span class="stri">"; ("</span>;
       process_expr(variable, statement);
       <span class="keywd">if</span> for_to <span class="keywd">then</span>
-        <span class="keywd">if</span> incrStep = NIL <span class="keywd">then</span>
+        <span class="keywd">if</span> incrStep = NIL <span class="op">or</span>
+            (constant_step_value <span class="op">and</span> step_value = 1) <span class="keywd">then</span>
           statement.expr &amp;:= <span class="stri">")++) {\n"</span>;
         <span class="keywd">else</span>
           statement.expr &amp;:= <span class="stri">")+="</span>;
@@ -646,7 +726,8 @@ Seed7 Program listing</title>
           statement.expr &amp;:= <span class="stri">") {\n"</span>;
         <span class="keywd">end</span> <span class="keywd">if</span>;
       <span class="keywd">else</span>
-        <span class="keywd">if</span> incrStep = NIL <span class="keywd">then</span>
+        <span class="keywd">if</span> incrStep = NIL <span class="op">or</span>
+            (constant_step_value <span class="op">and</span> step_value = 1) <span class="keywd">then</span>
           statement.expr &amp;:= <span class="stri">")--) {\n"</span>;
         <span class="keywd">else</span>
           statement.expr &amp;:= <span class="stri">")-="</span>;

@@ -140,26 +140,6 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
   <span class="keywd">end</span> <span class="keywd">func</span>;
 
 
-<span class="keywd">const</span> <span class="type">proc</span>: process_value_hashCode_declaration (<span class="op">in</span> <span class="type">reference</span>: function,
-    <span class="op">in</span> <span class="type">type</span>: object_type, <span class="keywd">inout</span> expr_type: c_expr) <span class="keywd">is</span> <span class="keywd">func</span>
-
-  <span class="keywd">begin</span>
-    <span class="keywd">if</span> object_type <span class="op">not</span> <span class="op">in</span> typeData.value_hashCode_declared <span class="keywd">then</span>
-      c_expr.expr &amp;:= <span class="stri">"static intType value_hashCode_"</span>;
-      c_expr.expr &amp;:= str(typeNumber(object_type));
-      c_expr.expr &amp;:= <span class="stri">" (const rtlValueUnion a)\n"</span>;
-      c_expr.expr &amp;:= <span class="stri">"{\n"</span>;
-      c_expr.expr &amp;:= <span class="stri">"return o_"</span>;
-      create_name(function, c_expr.expr);
-      c_expr.expr &amp;:= <span class="stri">"(a."</span>;
-      c_expr.expr &amp;:= raw_type_value(object_type);
-      c_expr.expr &amp;:= <span class="stri">");\n"</span>;
-      c_expr.expr &amp;:= <span class="stri">"}\n\n"</span>;
-      typeData.value_hashCode_declared @:= [object_type] TRUE;
-    <span class="keywd">end</span> <span class="keywd">if</span>;
-  <span class="keywd">end</span> <span class="keywd">func</span>;
-
-
 <span class="keywd">const</span> <span class="type">proc</span>: process_value_cpy_declaration (<span class="op">in</span> <span class="type">type</span>: object_type,
     <span class="keywd">inout</span> expr_type: c_expr) <span class="keywd">is</span> <span class="keywd">func</span>
 
@@ -221,29 +201,6 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
           c_expr.expr);
       c_expr.expr &amp;:= <span class="stri">"}\n\n"</span>;
       typeData.value_destr_declared @:= [object_type] TRUE;
-    <span class="keywd">end</span> <span class="keywd">if</span>;
-  <span class="keywd">end</span> <span class="keywd">func</span>;
-
-
-<span class="keywd">const</span> <span class="type">proc</span>: process_value_cmp_declaration (<span class="op">in</span> <span class="type">reference</span>: function,
-    <span class="op">in</span> <span class="type">type</span>: object_type, <span class="keywd">inout</span> expr_type: c_expr) <span class="keywd">is</span> <span class="keywd">func</span>
-
-  <span class="keywd">begin</span>
-    <span class="keywd">if</span> object_type <span class="op">not</span> <span class="op">in</span> typeData.value_cmp_declared <span class="keywd">then</span>
-      process_cpy_declaration(object_type, c_expr);
-      c_expr.expr &amp;:= <span class="stri">"static intType value_cmp_"</span>;
-      c_expr.expr &amp;:= str(typeNumber(object_type));
-      c_expr.expr &amp;:= <span class="stri">" (const rtlValueUnion a, const rtlValueUnion b)\n"</span>;
-      c_expr.expr &amp;:= <span class="stri">"{\n"</span>;
-      c_expr.expr &amp;:= <span class="stri">"return o_"</span>;
-      create_name(function, c_expr.expr);
-      c_expr.expr &amp;:= <span class="stri">"(a."</span>;
-      c_expr.expr &amp;:= raw_type_value(object_type);
-      c_expr.expr &amp;:= <span class="stri">", b."</span>;
-      c_expr.expr &amp;:= raw_type_value(object_type);
-      c_expr.expr &amp;:= <span class="stri">");\n"</span>;
-      c_expr.expr &amp;:= <span class="stri">"}\n\n"</span>;
-      typeData.value_cmp_declared @:= [object_type] TRUE;
     <span class="keywd">end</span> <span class="keywd">if</span>;
   <span class="keywd">end</span> <span class="keywd">func</span>;
 
@@ -574,7 +531,7 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
       <span class="keywd">when</span> {SETOBJECT}:
         isIdentical := getValue(object1, bitset) = getValue(object2, bitset);
       <span class="keywd">when</span> {FLOATOBJECT}:
-        isIdentical := getValue(object1, float) = getValue(object2, float);
+        isIdentical := bin64(getValue(object1, float)) = bin64(getValue(object2, float));
       <span class="keywd">when</span> {REFOBJECT}:
         isIdentical := getValue(object1, reference) = getValue(object2, reference);
       <span class="keywd">when</span> {FILEOBJECT}:
@@ -1693,7 +1650,14 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
             DATABASEOBJECT, SQLSTMTOBJECT, ENUMLITERALOBJECT,
             ACTENTRYOBJECT, TYPEOBJECT}:
         process_expr(function, c_expr);
-      <span class="keywd">when</span> {REFOBJECT, REFLISTOBJECT}:
+      <span class="keywd">when</span> {REFOBJECT}:
+        <span class="keywd">if</span> isVar(function) <span class="keywd">then</span>
+          c_expr.expr &amp;:= <span class="stri">"o_"</span>;
+          create_name(function, c_expr.expr);
+        <span class="keywd">else</span>
+          object_address(getValue(function, reference), c_expr);
+        <span class="keywd">end</span> <span class="keywd">if</span>;
+      <span class="keywd">when</span> {REFLISTOBJECT}:
         c_expr.expr &amp;:= <span class="stri">"o_"</span>;
         create_name(function, c_expr.expr);
       <span class="keywd">when</span> {CALLOBJECT}:
@@ -2993,6 +2957,61 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
   <span class="keywd">end</span> <span class="keywd">func</span>;
 
 
+<span class="keywd">const</span> <span class="type">proc</span>: process_value_hashCode_declaration (<span class="op">in</span> <span class="type">reference</span>: function,
+    <span class="op">in</span> <span class="type">type</span>: object_type, <span class="keywd">inout</span> expr_type: c_expr) <span class="keywd">is</span> <span class="keywd">func</span>
+
+  <span class="keywd">begin</span>
+    <span class="keywd">if</span> object_type <span class="op">not</span> <span class="op">in</span> typeData.value_hashCode_declared <span class="keywd">then</span>
+      <span class="keywd">if</span> function <span class="op">in</span> inline_function <span class="op">or</span>
+          (function <span class="op">not</span> <span class="op">in</span> prototype_declared <span class="op">and</span>
+           isFunctionCallingSpecialAction(function)) <span class="keywd">then</span>
+        process_func_declaration(function, c_expr);
+      <span class="keywd">end</span> <span class="keywd">if</span>;
+      c_expr.expr &amp;:= <span class="stri">"static intType value_hashCode_"</span>;
+      c_expr.expr &amp;:= str(typeNumber(object_type));
+      c_expr.expr &amp;:= <span class="stri">" (const rtlValueUnion a)\n"</span>;
+      c_expr.expr &amp;:= <span class="stri">"{\n"</span>;
+      c_expr.expr &amp;:= <span class="stri">"return o_"</span>;
+      create_name(function, c_expr.expr);
+      c_expr.expr &amp;:= <span class="stri">"(a."</span>;
+      c_expr.expr &amp;:= raw_type_value(object_type);
+      c_expr.expr &amp;:= <span class="stri">");\n"</span>;
+      c_expr.expr &amp;:= <span class="stri">"}\n\n"</span>;
+      typeData.value_hashCode_declared @:= [object_type] TRUE;
+    <span class="keywd">end</span> <span class="keywd">if</span>;
+  <span class="keywd">end</span> <span class="keywd">func</span>;
+
+
+<span class="keywd">const</span> <span class="type">proc</span>: process_value_cmp_declaration (<span class="op">in</span> <span class="type">reference</span>: function,
+    <span class="op">in</span> <span class="type">type</span>: object_type, <span class="keywd">inout</span> expr_type: c_expr) <span class="keywd">is</span> <span class="keywd">func</span>
+
+  <span class="keywd">local</span>
+    <span class="keywd">var</span> expr_type: c_body_expr <span class="keywd">is</span> expr_type.value;
+  <span class="keywd">begin</span>
+    <span class="keywd">if</span> object_type <span class="op">not</span> <span class="op">in</span> typeData.value_cmp_declared <span class="keywd">then</span>
+      process_cpy_declaration(object_type, c_expr);
+      <span class="keywd">if</span> function <span class="op">in</span> inline_function <span class="op">or</span>
+          (function <span class="op">not</span> <span class="op">in</span> prototype_declared <span class="op">and</span>
+           isFunctionCallingSpecialAction(function)) <span class="keywd">then</span>
+        process_func_declaration(function, c_expr);
+      <span class="keywd">end</span> <span class="keywd">if</span>;
+      c_expr.expr &amp;:= <span class="stri">"static intType value_cmp_"</span>;
+      c_expr.expr &amp;:= str(typeNumber(object_type));
+      c_expr.expr &amp;:= <span class="stri">" (const rtlValueUnion a, const rtlValueUnion b)\n"</span>;
+      c_expr.expr &amp;:= <span class="stri">"{\n"</span>;
+      c_expr.expr &amp;:= <span class="stri">"return o_"</span>;
+      create_name(function, c_expr.expr);
+      c_expr.expr &amp;:= <span class="stri">"(a."</span>;
+      c_expr.expr &amp;:= raw_type_value(object_type);
+      c_expr.expr &amp;:= <span class="stri">", b."</span>;
+      c_expr.expr &amp;:= raw_type_value(object_type);
+      c_expr.expr &amp;:= <span class="stri">");\n"</span>;
+      c_expr.expr &amp;:= <span class="stri">"}\n\n"</span>;
+      typeData.value_cmp_declared @:= [object_type] TRUE;
+    <span class="keywd">end</span> <span class="keywd">if</span>;
+  <span class="keywd">end</span> <span class="keywd">func</span>;
+
+
 <span class="keywd">const</span> <span class="type">proc</span>: addImplementationToInterface (<span class="op">in</span> <span class="type">type</span>: implementationType, <span class="op">in</span> <span class="type">type</span>: interfaceType) <span class="keywd">is</span> <span class="keywd">func</span>
 
   <span class="keywd">begin</span>
@@ -3235,7 +3254,7 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
       <span class="keywd">when</span> {<span class="stri">"INT_CMP"</span>}:         c_expr.expr &amp;:= <span class="stri">"&amp;intCmpValue"</span>;
       <span class="keywd">when</span> {<span class="stri">"INT_CPY"</span>}:         c_expr.expr &amp;:= <span class="stri">"&amp;valueCpy"</span>;
       <span class="keywd">when</span> {<span class="stri">"INT_CREATE"</span>}:      c_expr.expr &amp;:= <span class="stri">"&amp;valueCreate"</span>;
-      <span class="keywd">when</span> {<span class="stri">"INT_HASHCODE"</span>}:    c_expr.expr &amp;:= <span class="stri">"&amp;valueHashCode"</span>;
+      <span class="keywd">when</span> {<span class="stri">"INT_HASHCODE"</span>}:    c_expr.expr &amp;:= <span class="stri">"&amp;intHashCodeValue"</span>;
       <span class="keywd">when</span> {<span class="stri">"ITF_CMP"</span>}:         c_expr.expr &amp;:= <span class="stri">"&amp;ptrCmpValue"</span>;
       <span class="keywd">when</span> {<span class="stri">"ITF_CPY"</span>}:
         object_type := getType(formalParams(function)[1]);
@@ -7651,7 +7670,7 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
     c_expr.expr &amp;:= <span class="stri">"]=arrMalloc("</span>;
     c_expr.expr &amp;:= integerLiteral(arrayMinIdx(const_object));
     c_expr.expr &amp;:= <span class="stri">", "</span>;
-    c_expr.expr &amp;:= integerLiteral(pred(arrayMinIdx(const_object) + length(array_list)));
+    c_expr.expr &amp;:= integerLiteral(arrayMaxIdx(const_object));
     c_expr.expr &amp;:= <span class="stri">");\n"</span>;
     <span class="keywd">if</span> <span class="op">not</span> ccConf.UNIONS_CAN_CONVERT_TO_GENERIC <span class="keywd">then</span>
       <span class="comment"># Avoid that a sanitizer complains about uninitialized data.</span>
@@ -8454,6 +8473,7 @@ $ <span class="keywd">include</span> <span class="stri">"<a class="lib" href="..
           <span class="keywd">when</span> {<span class="stri">'o'</span>}: config.integer_overflow_check := FALSE;
           <span class="keywd">when</span> {<span class="stri">'r'</span>}: config.function_range_check := FALSE;
                       config.conversion_range_check := FALSE;
+                      config.for_loop_variable_check := FALSE;
           <span class="keywd">otherwise</span>:
             writeln(<span class="stri">"*** Unsupported option: -s"</span> &lt;&amp; optionChar);
             okay := FALSE;

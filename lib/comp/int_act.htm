@@ -151,6 +151,8 @@ Seed7 Program listing</title>
     declareExtern(c_prog, <span class="stri">"intType     intBytesLe2UInt (const const_striType);"</span>);
     declareExtern(c_prog, <span class="stri">"intType     intCmp (intType, intType);"</span>);
     declareExtern(c_prog, <span class="stri">"intType     intCmpValue (const rtlValueUnion, const rtlValueUnion);"</span>);
+    declareExtern(c_prog, <span class="stri">"intType     intHashCode (intType);"</span>);
+    declareExtern(c_prog, <span class="stri">"intType     intHashCodeValue (const rtlValueUnion);"</span>);
     declareExtern(c_prog, <span class="stri">"intType     intLog10 (intType);"</span>);
     declareExtern(c_prog, <span class="stri">"intType     intLog2 (intType);"</span>);
     declareExtern(c_prog, <span class="stri">"intType     intLowestSetBit (intType);"</span>);
@@ -436,6 +438,57 @@ Seed7 Program listing</title>
       summarizeConstants(addSubParamList);
     <span class="keywd">end</span> <span class="keywd">if</span>;
   <span class="keywd">end</span> <span class="keywd">func</span>;
+
+
+<span class="keywd">const</span> <span class="type">func</span> <span class="type">intRange</span>: getIntSumRange (<span class="op">in</span> <span class="keywd">var</span> <span class="type">addSubIntListType</span>: addSubParamList) <span class="keywd">is</span> <span class="keywd">func</span>
+
+  <span class="keywd">result</span>
+    <span class="keywd">var</span> <span class="type">intRange</span>: sumRange <span class="keywd">is</span> intRange.value;
+  <span class="keywd">local</span>
+    <span class="keywd">var</span> <span class="type">expr_type</span>: dummyExpr <span class="keywd">is</span> expr_type.value;
+    <span class="keywd">var</span> <span class="type">compilerStatistic</span>: savedCount <span class="keywd">is</span> compilerStatistic.value;
+    <span class="keywd">var</span> <span class="type">addSubIntElementType</span>: element <span class="keywd">is</span> addSubIntElementType.value;
+    <span class="keywd">var</span> <span class="type">intRange</span>: summandRange <span class="keywd">is</span> intRange.value;
+    <span class="keywd">var</span> <span class="type">integer</span>: index <span class="keywd">is</span> 0;
+  <span class="keywd">begin</span>
+    <span class="comment"># Simplify the sum in the same way as optimize_int_add() does.</span>
+    <span class="comment"># The optimizations are counted when the code is generated.</span>
+    savedCount := count;
+    processNegations(addSubParamList, dummyExpr);
+    evaluateConstants(addSubParamList);
+    computeConstants(addSubParamList);
+    count := savedCount;
+    <span class="keywd">if</span> length(addSubParamList) = 0 <span class="keywd">then</span>
+      sumRange := getIntRange(0);
+    <span class="keywd">else</span>
+      <span class="keywd">for</span> element <span class="keywd">key</span> index <span class="keywd">range</span> addSubParamList <span class="keywd">do</span>
+        <span class="keywd">if</span> element.summand = NIL <span class="keywd">then</span>
+          summandRange := getIntRange(element.constSummand);
+        <span class="keywd">else</span>
+          summandRange := getIntRange(element.summand);
+        <span class="keywd">end</span> <span class="keywd">if</span>;
+        <span class="keywd">if</span> index = 1 <span class="keywd">then</span>
+          <span class="keywd">if</span> element.doAdd <span class="keywd">then</span>
+            sumRange := summandRange;
+          <span class="keywd">else</span>
+            sumRange := getIntNegateRange(summandRange);
+          <span class="keywd">end</span> <span class="keywd">if</span>;
+        <span class="keywd">elsif</span> element.doAdd <span class="keywd">then</span>
+          sumRange := getIntAddRange(sumRange, summandRange);
+        <span class="keywd">else</span>
+          sumRange := getIntSbtrRange(sumRange, summandRange);
+        <span class="keywd">end</span> <span class="keywd">if</span>;
+      <span class="keywd">end</span> <span class="keywd">for</span>;
+    <span class="keywd">end</span> <span class="keywd">if</span>;
+  <span class="keywd">end</span> <span class="keywd">func</span>;
+
+
+<span class="keywd">const</span> <span class="type">func</span> <span class="type">intRange</span>: getIntSumRange (<span class="op">in</span> <span class="type">ref_list</span>: params, <span class="op">in</span> <span class="type">boolean</span>: doAdd) <span class="keywd">is</span>
+  <span class="keywd">return</span> getIntSumRange(getAddSubParamList(params, doAdd));
+
+
+<span class="keywd">const</span> <span class="type">func</span> <span class="type">intRange</span>: getIntSumRange (<span class="op">in</span> <span class="type">reference</span>: summand1, <span class="op">in</span> <span class="type">integer</span>: summand2) <span class="keywd">is</span>
+  <span class="keywd">return</span> getIntSumRange(getAddSubParamList(summand1, summand2));
 
 
 <span class="keywd">const</span> <span class="type">proc</span>: checkIfOutsideRange (<span class="op">in</span> <span class="type">string</span>: number_name, <span class="op">in</span> <span class="type">integer</span>: lowerBound,
@@ -1383,7 +1436,8 @@ Seed7 Program listing</title>
                 c_expr.expr &amp;:= <span class="stri">") - "</span>;
               <span class="keywd">end</span> <span class="keywd">if</span>;
               c_expr.expr &amp;:= integerLiteral(summand2Value);
-            <span class="keywd">elsif</span> sumRange.minValue = 0 <span class="op">and</span> sumRange.maxValue = -1 <span class="op">and</span> sumRange.mayOverflow <span class="keywd">then</span>
+            <span class="keywd">elsif</span> sumRange.minValue = 0 <span class="op">and</span> sumRange.maxValue = -1 <span class="op">and</span>
+                  sumRange.mayOverflow <span class="keywd">then</span>
               warning(DOES_RAISE, <span class="stri">"OVERFLOW_ERROR"</span>, c_expr);
               c_expr.expr &amp;:= intRaiseError(<span class="stri">"OVERFLOW_ERROR"</span>);
             <span class="keywd">else</span>
@@ -3345,10 +3399,12 @@ Seed7 Program listing</title>
       incr(count.optimizations);
       countOverflowOptimizations(c_expr);
       process_expr(number, c_expr);
-    <span class="keywd">elsif</span> factor <span class="op">rem</span> divisor = 0 <span class="keywd">then</span>
+    <span class="keywd">elsif</span> (factor &lt;> integer.first <span class="op">or</span> divisor &lt;> -1) <span class="op">and</span>
+        factor <span class="op">rem</span> divisor = 0 <span class="keywd">then</span>
       incr(count.optimizations);
       process_const_int_mult(number, factor <span class="op">div</span> divisor, c_expr);
-    <span class="keywd">elsif</span> divisor <span class="op">rem</span> factor = 0 <span class="keywd">then</span>
+    <span class="keywd">elsif</span> (divisor &lt;> integer.first <span class="op">or</span> factor &lt;> -1) <span class="op">and</span>
+        divisor <span class="op">rem</span> factor = 0 <span class="keywd">then</span>
       incr(count.optimizations);
       countOverflowOptimizations(c_expr);
       process_const_int_div(number, divisor <span class="op">div</span> factor, c_expr);
@@ -3387,14 +3443,17 @@ Seed7 Program listing</title>
       c_expr.expr &amp;:= <span class="stri">"("</span>;
       process_expr(dividend, c_expr);
       c_expr.expr &amp;:= <span class="stri">")"</span>;
-    <span class="keywd">elsif</span> isActionExpression(dividend, <span class="stri">"INT_MULT"</span>) <span class="op">and</span>
-        getConstant(getActionParameter(dividend, 3), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
-      done := optimize_div_of_product(getActionParameter(dividend, 1),
+    <span class="keywd">elsif</span> config.optimizeDivOfProduct <span class="op">and</span>
+        isActionExpression(dividend, <span class="stri">"INT_MULT"</span>) <span class="keywd">then</span>
+      <span class="keywd">if</span> getConstant(getActionParameter(dividend, 3), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
+        done := optimize_div_of_product(getActionParameter(dividend, 1),
             getValue(evaluatedFactor, integer), divisor, c_expr);
-    <span class="keywd">elsif</span> isActionExpression(dividend, <span class="stri">"INT_MULT"</span>) <span class="op">and</span>
-        getConstant(getActionParameter(dividend, 1), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
-      done := optimize_div_of_product(getActionParameter(dividend, 3),
+      <span class="keywd">elsif</span> getConstant(getActionParameter(dividend, 1), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
+        done := optimize_div_of_product(getActionParameter(dividend, 3),
             getValue(evaluatedFactor, integer), divisor, c_expr);
+      <span class="keywd">else</span>
+        done := FALSE;
+      <span class="keywd">end</span> <span class="keywd">if</span>;
     <span class="keywd">else</span>
       done := FALSE;
     <span class="keywd">end</span> <span class="keywd">if</span>;
@@ -3712,7 +3771,8 @@ Seed7 Program listing</title>
     <span class="keywd">if</span> config.optimizeComparisons <span class="keywd">then</span>
       number1Range := getIntRange(params[1]);
       number2Range := getIntRange(params[3]);
-      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span> <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
+      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span>
+          <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
         <span class="keywd">if</span> number1Range.minValue = number1Range.maxValue <span class="op">and</span>
             number2Range.minValue = number2Range.maxValue <span class="op">and</span>
             number1Range.minValue = number2Range.minValue <span class="keywd">then</span>
@@ -3786,7 +3846,8 @@ Seed7 Program listing</title>
     <span class="keywd">if</span> config.optimizeComparisons <span class="keywd">then</span>
       number1Range := getIntRange(params[1]);
       number2Range := getIntRange(params[3]);
-      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span> <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
+      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span>
+          <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
         <span class="keywd">if</span> number1Range.minValue >= number2Range.maxValue <span class="keywd">then</span>
           warning(COMPARISON_RESULT_CONSTANT, <span class="stri">">="</span>, TRUE, c_expr);
           incr(count.optimizations);
@@ -3821,7 +3882,8 @@ Seed7 Program listing</title>
     <span class="keywd">if</span> config.optimizeComparisons <span class="keywd">then</span>
       number1Range := getIntRange(params[1]);
       number2Range := getIntRange(params[3]);
-      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span> <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
+      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span>
+          <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
         <span class="keywd">if</span> number1Range.minValue > number2Range.maxValue <span class="keywd">then</span>
           warning(COMPARISON_RESULT_CONSTANT, <span class="stri">">"</span>, TRUE, c_expr);
           incr(count.optimizations);
@@ -3848,10 +3910,29 @@ Seed7 Program listing</title>
 <span class="keywd">const</span> <span class="type">proc</span>: process (INT_HASHCODE, <span class="op">in</span> <span class="type">reference</span>: function,
     <span class="op">in</span> <span class="type">ref_list</span>: params, <span class="keywd">inout</span> <span class="type">expr_type</span>: c_expr) <span class="keywd">is</span> <span class="keywd">func</span>
 
+  <span class="keywd">local</span>
+    <span class="keywd">var</span> <span class="type">reference</span>: evaluatedParam <span class="keywd">is</span> NIL;
+    <span class="keywd">var</span> <span class="type">string</span>: number_name <span class="keywd">is</span> <span class="stri">""</span>;
   <span class="keywd">begin</span>
-    c_expr.expr &amp;:= <span class="stri">"("</span>;
-    process_expr(params[1], c_expr);
-    c_expr.expr &amp;:= <span class="stri">")"</span>;
+    <span class="keywd">if</span> getConstant(params[1], INTOBJECT, evaluatedParam) <span class="keywd">then</span>
+      incr(count.optimizations);
+      c_expr.expr &amp;:= integerLiteral(hashCode(getValue(evaluatedParam, integer)));
+    <span class="keywd">elsif</span> config.inlineFunctions <span class="keywd">then</span>
+      incr(count.inlinedFunctions);
+      c_expr.expr &amp;:= <span class="stri">"("</span>;
+      number_name := getParameterAsVariable(<span class="stri">"intType"</span>, <span class="stri">"tmp_"</span>, params[1], c_expr);
+      c_expr.expr &amp;:= <span class="stri">"(intType) (((((uint64Type) ("</span>;
+      c_expr.expr &amp;:= number_name;
+      c_expr.expr &amp;:= <span class="stri">")) ^ ((uint64Type) ("</span>;
+      c_expr.expr &amp;:= number_name;
+      c_expr.expr &amp;:= <span class="stri">") >> 33)) * 0xbf58476d1ce4e5b9U"</span>;
+      c_expr.expr &amp;:= ccConf.INT64TYPE_LITERAL_SUFFIX;
+      c_expr.expr &amp;:= <span class="stri">")) >> 49)"</span>;
+    <span class="keywd">else</span>
+      c_expr.expr &amp;:= <span class="stri">"intHashCode("</span>;
+      process_expr(params[1], c_expr);
+      c_expr.expr &amp;:= <span class="stri">")"</span>;
+    <span class="keywd">end</span> <span class="keywd">if</span>;
   <span class="keywd">end</span> <span class="keywd">func</span>;
 
 
@@ -3938,7 +4019,8 @@ Seed7 Program listing</title>
     <span class="keywd">if</span> config.optimizeComparisons <span class="keywd">then</span>
       number1Range := getIntRange(params[1]);
       number2Range := getIntRange(params[3]);
-      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span> <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
+      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span>
+          <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
         <span class="keywd">if</span> number1Range.maxValue &lt;= number2Range.minValue <span class="keywd">then</span>
           warning(COMPARISON_RESULT_CONSTANT, <span class="stri">"&lt;="</span>, TRUE, c_expr);
           incr(count.optimizations);
@@ -4383,7 +4465,8 @@ Seed7 Program listing</title>
     <span class="keywd">if</span> config.optimizeComparisons <span class="keywd">then</span>
       number1Range := getIntRange(params[1]);
       number2Range := getIntRange(params[3]);
-      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span> <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
+      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span>
+          <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
         <span class="keywd">if</span> number1Range.maxValue &lt; number2Range.minValue <span class="keywd">then</span>
           warning(COMPARISON_RESULT_CONSTANT, <span class="stri">"&lt;"</span>, TRUE, c_expr);
           incr(count.optimizations);
@@ -4424,10 +4507,12 @@ Seed7 Program listing</title>
       incr(count.optimizations);
       countOverflowOptimizations(c_expr);
       process_expr(number, c_expr);
-    <span class="keywd">elsif</span> factor <span class="op">mod</span> divisor = 0 <span class="keywd">then</span>
+    <span class="keywd">elsif</span> (factor &lt;> integer.first <span class="op">or</span> divisor &lt;> -1) <span class="op">and</span>
+        factor <span class="op">mod</span> divisor = 0 <span class="keywd">then</span>
       incr(count.optimizations);
       process_const_int_mult(number, factor <span class="op">mdiv</span> divisor, c_expr);
-    <span class="keywd">elsif</span> divisor <span class="op">mod</span> factor = 0 <span class="keywd">then</span>
+    <span class="keywd">elsif</span> (divisor &lt;> integer.first <span class="op">or</span> factor &lt;> -1) <span class="op">and</span>
+        divisor <span class="op">mod</span> factor = 0 <span class="keywd">then</span>
       incr(count.optimizations);
       countOverflowOptimizations(c_expr);
       process_const_int_mdiv(number, divisor <span class="op">mdiv</span> factor, c_expr);
@@ -4464,14 +4549,17 @@ Seed7 Program listing</title>
       c_expr.expr &amp;:= <span class="stri">"("</span>;
       process_expr(dividend, c_expr);
       c_expr.expr &amp;:= <span class="stri">")"</span>;
-    <span class="keywd">elsif</span> isActionExpression(dividend, <span class="stri">"INT_MULT"</span>) <span class="op">and</span>
-        getConstant(getActionParameter(dividend, 3), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
-      done := optimize_mdiv_of_product(getActionParameter(dividend, 1),
+    <span class="keywd">elsif</span> config.optimizeDivOfProduct <span class="op">and</span>
+          isActionExpression(dividend, <span class="stri">"INT_MULT"</span>) <span class="keywd">then</span>
+      <span class="keywd">if</span> getConstant(getActionParameter(dividend, 3), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
+        done := optimize_mdiv_of_product(getActionParameter(dividend, 1),
             getValue(evaluatedFactor, integer), divisor, c_expr);
-    <span class="keywd">elsif</span> isActionExpression(dividend, <span class="stri">"INT_MULT"</span>) <span class="op">and</span>
-        getConstant(getActionParameter(dividend, 1), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
-      done := optimize_mdiv_of_product(getActionParameter(dividend, 3),
+      <span class="keywd">elsif</span> getConstant(getActionParameter(dividend, 1), INTOBJECT, evaluatedFactor) <span class="keywd">then</span>
+        done := optimize_mdiv_of_product(getActionParameter(dividend, 3),
             getValue(evaluatedFactor, integer), divisor, c_expr);
+      <span class="keywd">else</span>
+        done := FALSE;
+      <span class="keywd">end</span> <span class="keywd">if</span>;
     <span class="keywd">else</span>
       done := FALSE;
     <span class="keywd">end</span> <span class="keywd">if</span>;
@@ -6066,7 +6154,8 @@ Seed7 Program listing</title>
     <span class="keywd">if</span> config.optimizeComparisons <span class="keywd">then</span>
       number1Range := getIntRange(params[1]);
       number2Range := getIntRange(params[3]);
-      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span> <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
+      <span class="keywd">if</span> <span class="op">not</span> number1Range.mayRaiseException <span class="op">and</span>
+          <span class="op">not</span> number2Range.mayRaiseException <span class="keywd">then</span>
         <span class="keywd">if</span> number1Range.maxValue &lt; number2Range.minValue <span class="op">or</span>
             number1Range.minValue > number2Range.maxValue <span class="keywd">then</span>
           warning(COMPARISON_RESULT_CONSTANT, <span class="stri">"&lt;>"</span>, TRUE, c_expr);
